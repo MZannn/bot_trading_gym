@@ -17,201 +17,110 @@ class FeatureEngineering:
     def add_technical_indicators(self, data, use_ta_lib=True):
         """
         Menambahkan indikator teknis dengan handling numeric stability
-
-        Parameters:
-        -----------
-        data : pd.DataFrame
-            Data harga saham dengan kolom: ['Open', 'High', 'Low', 'Close', 'Volume']
-        use_ta_lib : bool
-            Gunakan TA-Lib jika tersedia
-
-        Returns:
-        --------
-        pd.DataFrame
-            Data dengan indikator teknis
         """
         df = data.copy()
 
-        # Normalize column names
+        # Normalize column names to lowercase
         df.columns = [col.lower() for col in df.columns]
 
         # Ensure required columns exist
         required_cols = ["open", "high", "low", "close", "volume"]
         for col in required_cols:
             if col not in df.columns:
-                print(f"⚠️ Warning: Column '{col}' not found. Using 0.")
-                df[col] = 0
+                # If not found, try to find with different case
+                possible_names = [c for c in df.columns if c.lower() == col]
+                if possible_names:
+                    df.rename(columns={possible_names[0]: col}, inplace=True)
+                else:
+                    # If still not found, create a dummy column
+                    df[col] = 1.0  # Use 1.0 to avoid division by zero
 
-        # Replace zeros in volume dengan nilai kecil untuk hindari division by zero
+        # Replace zeros in volume with a small number to avoid division by zero
         if "volume" in df.columns:
-            df["volume"] = df["volume"].replace(0, 1)
+            df["volume"] = df["volume"].replace(0, 1.0)
 
-        # 1. Price-based features dengan SAFE DIVISION
-        df["returns"] = self._safe_pct_change(df["close"])
+        # Calculate returns with safety
+        df["returns"] = df["close"].pct_change()
+        df["returns"].replace([np.inf, -np.inf], 0.0, inplace=True)
 
-        # Avoid division by zero
-        df["high_low_ratio"] = np.where(
-            df["low"] > 0, df["high"] / df["low"].replace(0, 1), 1.0
-        )
+        # Calculate high/low ratio safely
+        df["high_low_ratio"] = np.where(df["low"] != 0, df["high"] / df["low"], 1.0)
 
+        # Calculate close/open ratio safely
         df["close_open_ratio"] = np.where(
-            df["open"] > 0, df["close"] / df["open"].replace(0, 1), 1.0
+            df["open"] != 0, df["close"] / df["open"], 1.0
         )
 
-        # 2. Moving Averages dengan window yang valid
-        df["ma5"] = self._safe_rolling_mean(df["close"], window=5)
-        df["ma10"] = self._safe_rolling_mean(df["close"], window=10)
-        df["ma20"] = self._safe_rolling_mean(df["close"], window=20)
-        df["ma50"] = self._safe_rolling_mean(df["close"], window=50)
+        # Moving averages
+        df["ma5"] = df["close"].rolling(window=5).mean()
+        df["ma20"] = df["close"].rolling(window=20).mean()
+        df["ma50"] = df["close"].rolling(window=50).mean()
 
-        # MA differences dengan handling division
-        df["ma_diff_5_20"] = self._safe_ratio_diff(df["ma5"], df["ma20"])
-        df["ma_diff_10_50"] = self._safe_ratio_diff(df["ma10"], df["ma50"])
-
-        # 3. Volume indicators dengan SAFE OPERATIONS
-        df["volume_ma5"] = self._safe_rolling_mean(df["volume"], window=5)
-        df["volume_ma20"] = self._safe_rolling_mean(df["volume"], window=20)
-
-        # Volume ratio dengan anti-division-by-zero
-        df["volume_ratio_5"] = self._safe_ratio(df["volume"], df["volume_ma5"])
-        df["volume_ratio_20"] = self._safe_ratio(df["volume"], df["volume_ma20"])
-
-        # 4. Volatility indicators
-        df["volatility_5"] = self._safe_rolling_std(df["returns"], window=5)
-        df["volatility_20"] = self._safe_rolling_std(df["returns"], window=20)
-
-        # 5. Momentum indicators (disederhanakan)
-        df["momentum_5"] = df["close"] - df["close"].shift(5)
-        df["momentum_10"] = df["close"] - df["close"].shift(10)
-
-        # 6. Price position
-        df["high_20"] = df["high"].rolling(window=20, min_periods=1).max()
-        df["low_20"] = df["low"].rolling(window=20, min_periods=1).min()
-
-        # Price position in range (0-1)
-        range_20 = df["high_20"] - df["low_20"]
-        df["price_position"] = np.where(
-            range_20 > 0, (df["close"] - df["low_20"]) / range_20.replace(0, 1), 0.5
+        # MA difference safely
+        df["ma_diff"] = np.where(
+            df["ma20"] != 0, (df["ma5"] - df["ma20"]) / df["ma20"], 0.0
         )
 
-        # 7. Simple RSI calculation (14-period)
-        df["rsi"] = self._calculate_simple_rsi(df["close"], period=14)
+        # Volume features
+        df["volume_ma"] = df["volume"].rolling(window=5).mean()
+        df["volume_ratio"] = np.where(
+            df["volume_ma"] != 0, df["volume"] / df["volume_ma"], 1.0
+        )
 
-        # 8. Simple MACD
-        df["ema12"] = df["close"].ewm(span=12, adjust=False).mean()
-        df["ema26"] = df["close"].ewm(span=26, adjust=False).mean()
-        df["macd"] = df["ema12"] - df["ema26"]
-        df["macd_signal"] = df["macd"].ewm(span=9, adjust=False).mean()
-        df["macd_hist"] = df["macd"] - df["macd_signal"]
+        # RSI
+        df["rsi"] = self._calculate_rsi(df["close"], period=14)
 
-        # 9. Bollinger Bands
-        df["bb_middle"] = df["close"].rolling(window=20).mean()
-        bb_std = df["close"].rolling(window=20).std()
-        df["bb_upper"] = df["bb_middle"] + (bb_std * 2)
-        df["bb_lower"] = df["bb_middle"] - (bb_std * 2)
+        # MACD
+        df["macd"], df["macd_signal"] = self._calculate_macd(df["close"])
 
-        # Bollinger Band position (0-1)
+        # Stochastic
+        df["stoch_k"], df["stoch_d"] = self._calculate_stochastic(df, period=14)
+
+        # ATR
+        df["atr"] = self._calculate_atr(df, period=14)
+
+        # Bollinger Bands
+        df["bb_upper"], df["bb_lower"] = self._calculate_bollinger_bands(df["close"])
+        # Bollinger Band position safely
         bb_range = df["bb_upper"] - df["bb_lower"]
         df["bb_position"] = np.where(
-            bb_range > 0, (df["close"] - df["bb_lower"]) / bb_range.replace(0, 1), 0.5
+            bb_range != 0, (df["close"] - df["bb_lower"]) / bb_range, 0.5
         )
 
-        # 10. Support Resistance levels
-        df["resistance_20"] = df["high"].rolling(window=20).max()
-        df["support_20"] = df["low"].rolling(window=20).min()
-
-        # Distance from support/resistance
-        res_sup_range = df["resistance_20"] - df["support_20"]
+        # Support and Resistance
+        df["resistance"] = df["high"].rolling(window=20).max()
+        df["support"] = df["low"].rolling(window=20).min()
+        sr_range = df["resistance"] - df["support"]
         df["sr_distance"] = np.where(
-            res_sup_range > 0,
-            (df["close"] - df["support_20"]) / res_sup_range.replace(0, 1),
-            0.5,
+            sr_range != 0, (df["close"] - df["support"]) / sr_range, 0.5
         )
 
-        # 11. Trend strength (simplified)
-        price_change = df["close"] - df["close"].shift(20)
-        avg_change = abs(price_change).rolling(window=20).mean()
+        # Trend strength
         df["trend_strength"] = np.where(
-            avg_change > 0, abs(price_change) / avg_change.replace(0, 1), 0
+            df["atr"] != 0, abs(df["ma5"] - df["ma20"]) / df["atr"], 0.0
         )
 
-        # 12. Market condition flags
-        df["is_uptrend"] = (df["close"] > df["ma20"]).astype(int)
-        df["is_downtrend"] = (df["close"] < df["ma20"]).astype(int)
-        df["above_volume_avg"] = (df["volume"] > df["volume_ma20"]).astype(int)
-
-        # 13. Price action features
-        df["body_size"] = abs(df["close"] - df["open"]) / df["open"].replace(0, 1)
-        df["upper_shadow"] = np.where(
-            df["high"] > df[["open", "close"]].max(axis=1),
-            df["high"] - df[["open", "close"]].max(axis=1),
-            0,
-        )
-        df["lower_shadow"] = np.where(
-            df["low"] < df[["open", "close"]].min(axis=1),
-            df[["open", "close"]].min(axis=1) - df["low"],
-            0,
+        # Volatility ratio
+        df["volatility_ratio"] = np.where(
+            df["close"] != 0, df["atr"] / df["close"], 0.0
         )
 
-        # 14. Gap features
-        df["gap_up"] = (df["open"] > df["close"].shift(1)).astype(int)
-        df["gap_down"] = (df["open"] < df["close"].shift(1)).astype(int)
-        df["gap_size"] = np.where(
-            df["close"].shift(1) > 0,
-            (df["open"] - df["close"].shift(1)) / df["close"].shift(1).replace(0, 1),
-            0,
-        )
+        # Fill NaN values
+        df = df.fillna(method="ffill").fillna(0.0)
 
-        # Remove temporary columns
-        cols_to_drop = [
-            "ema12",
-            "ema26",
-            "high_20",
-            "low_20",
-            "bb_middle",
-            "resistance_20",
-            "support_20",
-        ]
-        df.drop(
-            columns=[col for col in cols_to_drop if col in df.columns],
-            inplace=True,
-            errors="ignore",
-        )
+        # Replace any remaining infinity or large values
+        df = df.replace([np.inf, -np.inf], 0.0)
 
-        # Replace inf/-inf dengan NaN lalu fill
-        df.replace([np.inf, -np.inf], np.nan, inplace=True)
-
-        # Fill NaN dengan forward fill lalu backward fill
-        df = df.fillna(method="ffill").fillna(method="bfill")
-
-        # Jika masih ada NaN, fill dengan 0
-        df = df.fillna(0)
-
-        # Clip extreme values untuk hindari overflow
-        numeric_cols = df.select_dtypes(include=[np.number]).columns
-        for col in numeric_cols:
-            # Skip binary columns
-            if df[col].nunique() <= 2:
+        # Clip extreme values (optional, but can help)
+        for col in df.select_dtypes(include=[np.number]).columns:
+            # Skip if all values are the same
+            if df[col].std() == 0:
                 continue
-
-            # Calculate robust bounds
-            q1 = df[col].quantile(0.01)
-            q99 = df[col].quantile(0.99)
-
-            # Clip outliers
-            df[col] = np.clip(df[col], q1, q99)
-
-        # Simpan feature columns
-        self.feature_columns = [
-            col
-            for col in df.columns
-            if col not in ["open", "high", "low", "close", "volume"]
-        ]
-
-        print(f"✓ {len(self.feature_columns)} indikator teknis berhasil dibuat")
-        print(
-            f"  Shape: {df.shape}, Range: [{df.min().min():.2f}, {df.max().max():.2f}]"
-        )
+            # Clip to 3 standard deviations
+            mean = df[col].mean()
+            std = df[col].std()
+            if std > 0:
+                df[col] = np.clip(df[col], mean - 3 * std, mean + 3 * std)
 
         return df
 
@@ -264,6 +173,48 @@ class FeatureEngineering:
         rsi = 100 - (100 / (1 + rs))
 
         return rsi.fillna(50)  # Fill NaN dengan neutral RSI 50
+
+    def _calculate_rsi(self, prices, period=14):
+        """Calculate Relative Strength Index (RSI)"""
+        delta = prices.diff()
+        gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
+        rs = gain / loss.replace(0, 1)  # Hindari pembagian dengan nol
+        rsi = 100 - (100 / (1 + rs))
+        return rsi.fillna(50)  # Isi NaN dengan nilai netral 50
+
+    def _calculate_macd(self, prices):
+        """Calculate MACD (Moving Average Convergence Divergence)"""
+        exp1 = prices.ewm(span=12, adjust=False).mean()
+        exp2 = prices.ewm(span=26, adjust=False).mean()
+        macd = exp1 - exp2
+        signal = macd.ewm(span=9, adjust=False).mean()
+        return macd, signal
+
+    def _calculate_stochastic(self, df, period=14):
+        """Calculate Stochastic Oscillator (%K and %D)"""
+        low_min = df["low"].rolling(window=period).min()
+        high_max = df["high"].rolling(window=period).max()
+        stoch_k = 100 * ((df["close"] - low_min) / (high_max - low_min).replace(0, 1))
+        stoch_d = stoch_k.rolling(window=3).mean()
+        return stoch_k, stoch_d
+
+    def _calculate_atr(self, df, period=14):
+        """Calculate Average True Range (ATR)"""
+        high_low = df["high"] - df["low"]
+        high_close = abs(df["high"] - df["close"].shift())
+        low_close = abs(df["low"] - df["close"].shift())
+        true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+        atr = true_range.rolling(window=period).mean()
+        return atr.fillna(0)
+
+    def _calculate_bollinger_bands(self, prices, period=20, std_dev=2):
+        """Calculate Bollinger Bands"""
+        sma = prices.rolling(window=period).mean()
+        std = prices.rolling(window=period).std()
+        upper_band = sma + (std * std_dev)
+        lower_band = sma - (std * std_dev)
+        return upper_band, lower_band
 
     def create_target_variable(self, df_features, prediction_days=5):
         """

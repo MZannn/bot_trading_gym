@@ -20,7 +20,7 @@ class EnsembleModel:
 
     def train_for_stock(self, ticker, data):
         """
-        Melatih ensemble model untuk sebuah saham dengan numeric safety
+        Melatih ensemble model untuk sebuah saham
 
         Parameters:
         -----------
@@ -61,6 +61,17 @@ class EnsembleModel:
             # 3. Siapkan data untuk training
             print("  Mempersiapkan data training...")
             X, y, feature_names = fe.prepare_features_for_model(df_with_target)
+
+            # === PERBAIKAN DI SINI: TAMBAHKAN KODE INI ===
+            # Bersihkan data dari infinity sebelum digunakan
+            import numpy as np
+
+            X = np.nan_to_num(X, nan=0, posinf=100, neginf=-100)
+            X = np.clip(X, -100, 100)  # Batasi nilai antara -100 sampai 100
+
+            # Pastikan y juga bersih
+            y = np.nan_to_num(y, nan=0)
+            # === AKHIR PERBAIKAN ===
 
             if X is None or len(X) < 50:
                 print(
@@ -147,17 +158,26 @@ class EnsembleModel:
             return None
 
     def _ensure_numeric_stability(self, X):
-        """Ensure numeric stability of features"""
-        # Replace NaN, inf, -inf
+        """
+        Fungsi untuk membersihkan data dari nilai infinity dan NaN
+
+        Parameters:
+        -----------
+        X : numpy array
+            Data features
+
+        Returns:
+        --------
+        numpy array
+            Data yang sudah dibersihkan
+        """
+        import numpy as np
+
+        # Replace NaN, infinity, -infinity
         X = np.nan_to_num(X, nan=0.0, posinf=1e6, neginf=-1e6)
 
         # Clip extreme values
         X = np.clip(X, -1e6, 1e6)
-
-        # Check for any remaining issues
-        if not np.all(np.isfinite(X)):
-            print("  ⚠️ Warning: Non-finite values detected after cleaning")
-            X = np.where(np.isfinite(X), X, 0)
 
         return X
 

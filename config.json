@@ -1,0 +1,18 @@
+{
+    "initial_capital": 1000000,
+    "max_positions": 5,
+    "stop_loss_pct": 0.03,
+    "take_profit_pct": 0.06,
+    "risk_per_trade": 0.02,
+    "symbols": [
+        "BBCA.JK", "BBRI.JK", "BMRI.JK", "TLKM.JK", "ASII.JK",
+        "UNVR.JK", "ICBP.JK", "GGRM.JK", "HMSP.JK", "INDF.JK"
+    ],
+    "update_interval": 300,
+    "historical_days": 100,
+    "db_path": "data/trading_data.db",
+    "min_confidence": 0.65,
+    "target_win_rate": 0.60,
+    "max_holding_days": 5,
+    "commission_rate": 0.0015
+}

@@ -1,0 +1,28 @@
+{
+    "initial_capital": 100000000,
+    "max_positions": 4,
+    "stop_loss_pct": 0.05,
+    "take_profit_pct": 0.10,
+    "symbols": [
+        "BBCA.JK", "BBRI.JK", "BMRI.JK", "TLKM.JK", "ASII.JK",
+        "UNVR.JK", "ICBP.JK", "GGRM.JK", "HMSP.JK", "INDF.JK",
+        "BBHI.JK", "ARTO.JK", "GOTO.JK"
+    ],
+    "learning_stocks": ["BBHI.JK", "ARTO.JK", "GOTO.JK"],
+    "historical_days": 200,
+    "update_interval": 300,
+    "target_win_rate": 0.65,
+    "min_confidence": 0.65,
+    "use_self_learning": true,
+    "retrain_interval": 10,
+    "position_size_pct": 0.15,
+    "max_daily_trades": 3,
+    "risk_reward_ratio": 2.0,
+    "volatility_filter": true,
+    "volume_filter": true,
+    "trend_confirmation": true,
+    "use_ensemble_voting": true,
+    "adaptive_learning_rate": 0.01,
+    "win_rate_memory": 50,
+    "performance_logging": true
+}

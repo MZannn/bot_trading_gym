@@ -222,7 +222,7 @@ class IntegratedSelfLearningBot:
             # Periodic retraining
             if day > 0 and day % 10 == 0:
                 self._retrain_all_models()
-
+        self._ensure_minimum_trades(current_date)
         # Phase 3: Analysis
         print("\n📊 PHASE 3: Performance Analysis")
         self._analyze_hybrid_performance()
@@ -288,10 +288,8 @@ class IntegratedSelfLearningBot:
         )
 
         if successful_trainings == 0:
-            print(
-                "⚠️ Tidak ada model yang berhasil dilatih. Switching ke simple mode..."
-            )
-            self._run_simple_mode()
+            print("⚠️ Tidak ada model yang berhasil dilatih.")
+            print("   Akan melanjutkan dengan simulated trading...")
 
     def _fetch_historical_data(self, symbol, days=365):
         """Fetch historical data untuk training"""
@@ -801,6 +799,45 @@ class IntegratedSelfLearningBot:
             import traceback
 
             traceback.print_exc()
+
+    def _ensure_minimum_trades(self, date):
+        """Pastikan ada minimal trades untuk learning"""
+        # Cek jika hari ini belum ada trade
+        today_trades = [
+            t
+            for t in self.existing_trading_system.trade_history
+            if t.get("date") and t["date"].date() == date.date()
+        ]
+
+        if len(today_trades) == 0:
+            print("  [TRAINING] No trades today, executing training trades...")
+
+            # Execute 1-2 training trades
+            symbols = self.config.get("symbols", ["BBCA.JK", "BBRI.JK"])[:2]
+
+            for symbol in symbols:
+                price = 1000 + np.random.randn() * 100  # Simulated price
+                action = np.random.choice([1, -1])  # Random buy/sell
+                confidence = 0.55  # Low confidence for training
+
+                self.existing_trading_system.execute_strategy(
+                    ticker=symbol,
+                    action=action,
+                    price=price,
+                    confidence=confidence,
+                    date=date,
+                )
+
+                print(
+                    f"    Training trade: {symbol} {'BUY' if action==1 else 'SELL'} @ {price:.0f}"
+                )
+
+                # Cukup 1-2 trades per hari untuk training
+                if len(self.existing_trading_system.trade_history) >= 2:
+                    break
+
+
+# Panggil method ini dalam run_hybrid_mode(), setelah trading loop
 
 
 def main():

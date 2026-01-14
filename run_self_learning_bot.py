@@ -67,19 +67,14 @@ def main():
         bot.config["symbols"] = bot.config["symbols"][: args.stocks]
 
         if args.mode == "train":
-            print("\n📚 MODE: Training dengan Existing System")
             bot.run(mode="existing", duration_days=args.days)
         elif args.mode == "trade":
-            print("\n💰 MODE: Trading dengan Self-Learning")
             bot.run(mode="self_learning", duration_days=args.days)
         elif args.mode == "optimize":
-            print("\n🎯 MODE: Optimization untuk Win Rate >60%")
             bot.run(mode="optimize")
-        elif args.mode == "debug":
-            print("\n🔍 MODE: Debug Mode")
-            bot._debug_mode(args.days)
+        elif args.mode == "simple":  # MODE BARU
+            bot._run_simple_mode()
         else:  # hybrid
-            print("\n⚡ MODE: Hybrid (Existing + Self-Learning)")
             bot.run(mode="hybrid", duration_days=args.days)
 
     except Exception as e:
@@ -87,14 +82,14 @@ def main():
         print("\n🔧 Traceback:")
         traceback.print_exc()
 
-        # Try to run existing system as fallback
-        print("\n🔄 Trying to run existing system as fallback...")
+        # Fallback yang lebih baik
+        print("\n🔄 Trying alternative approach...")
         try:
-            from run_learning_bot import run_learning_bot
-
-            run_learning_bot()
+            # Coba run mode yang lebih sederhana
+            print("Running in SIMPLE mode for testing...")
+            bot.run(mode="existing", duration_days=min(args.days, 10))
         except:
-            print("❌ Fallback also failed")
+            print("❌ All attempts failed. Please check the errors above.")
 
     print("\n" + "=" * 70)
     print("✅ PROGRAM SELESAI")

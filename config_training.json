@@ -1,0 +1,15 @@
+{
+    "initial_capital": 10000000,
+    "max_positions": 3,
+    "stop_loss_pct": 0.05,
+    "take_profit_pct": 0.08,
+    "symbols": ["BBCA.JK", "BBRI.JK", "BMRI.JK"],
+    "learning_stocks": ["BBCA.JK", "BBRI.JK"],
+    "historical_days": 180,
+    "target_win_rate": 0.55,
+    "min_confidence": 0.50,
+    "max_daily_trades": 3,
+    "position_size_pct": 0.10,
+    "training_mode": true,
+    "force_trades": true
+}

@@ -174,6 +174,8 @@ class FeatureEngineering:
 
         return rsi.fillna(50)  # Fill NaN dengan neutral RSI 50
 
+    # Tambahkan method ini dalam class FeatureEngineering, setelah _calculate_simple_rsi
+
     def _calculate_rsi(self, prices, period=14):
         """Calculate Relative Strength Index (RSI)"""
         delta = prices.diff()
@@ -181,10 +183,10 @@ class FeatureEngineering:
         loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
         rs = gain / loss.replace(0, 1)  # Hindari pembagian dengan nol
         rsi = 100 - (100 / (1 + rs))
-        return rsi.fillna(50)  # Isi NaN dengan nilai netral 50
+        return rsi.fillna(50)
 
     def _calculate_macd(self, prices):
-        """Calculate MACD (Moving Average Convergence Divergence)"""
+        """Calculate MACD"""
         exp1 = prices.ewm(span=12, adjust=False).mean()
         exp2 = prices.ewm(span=26, adjust=False).mean()
         macd = exp1 - exp2
@@ -192,7 +194,7 @@ class FeatureEngineering:
         return macd, signal
 
     def _calculate_stochastic(self, df, period=14):
-        """Calculate Stochastic Oscillator (%K and %D)"""
+        """Calculate Stochastic Oscillator"""
         low_min = df["low"].rolling(window=period).min()
         high_max = df["high"].rolling(window=period).max()
         stoch_k = 100 * ((df["close"] - low_min) / (high_max - low_min).replace(0, 1))
@@ -200,11 +202,12 @@ class FeatureEngineering:
         return stoch_k, stoch_d
 
     def _calculate_atr(self, df, period=14):
-        """Calculate Average True Range (ATR)"""
+        """Calculate Average True Range"""
         high_low = df["high"] - df["low"]
         high_close = abs(df["high"] - df["close"].shift())
         low_close = abs(df["low"] - df["close"].shift())
-        true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+        ranges = pd.concat([high_low, high_close, low_close], axis=1)
+        true_range = ranges.max(axis=1)
         atr = true_range.rolling(window=period).mean()
         return atr.fillna(0)
 
